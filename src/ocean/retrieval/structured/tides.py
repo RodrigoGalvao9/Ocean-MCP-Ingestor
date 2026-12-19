@@ -38,3 +38,20 @@ def events_between(
         (station_id, start, end),
     ).fetchall()
     return [TideEvent(**row) for row in rows]
+
+
+def coverage(
+    conn: psycopg.Connection, station_id: str | None = None
+) -> tuple[datetime, datetime] | None:
+    """First and last tide event of one station, or of the whole table when station_id is None."""
+    row = conn.execute(
+        """
+        SELECT MIN(event_at) AS first_at, MAX(event_at) AS last_at
+        FROM tide_events
+        WHERE (%s::text IS NULL OR station_id = %s)
+        """,
+        (station_id, station_id),
+    ).fetchone()
+    if row is None or row["first_at"] is None:
+        return None
+    return row["first_at"], row["last_at"]
