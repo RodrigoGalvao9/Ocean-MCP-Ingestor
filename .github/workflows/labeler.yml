@@ -1,0 +1,62 @@
+name: Label PRs
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+# pull_request_target gives a write token even on fork PRs. That is safe here:
+# nothing from the PR is checked out or executed, the labeler reads its config
+# from the base branch and everything else is plain API calls.
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: label-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Area and file-kind labels, from changed paths (see .github/labeler.yml).
+      - uses: actions/labeler@v5
+        with:
+          sync-labels: true
+
+      # Type labels, from the Conventional Commits prefix of the PR title.
+      - uses: actions/github-script@v7
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        with:
+          script: |
+            const BY_PREFIX = {
+              feat: "enhancement",
+              fix: "bug",
+              refactor: "refactor",
+              perf: "performance",
+              security: "security",
+            };
+            const MANAGED = [...Object.values(BY_PREFIX), "breaking-change"];
+
+            const m = /^(\w+)(?:\([^)]*\))?(!)?:/.exec(process.env.PR_TITLE.trim());
+            if (!m) return; // not a conventional title: leave manual labels alone
+
+            const wanted = new Set();
+            const type = BY_PREFIX[m[1].toLowerCase()];
+            if (type) wanted.add(type);
+            if (m[2]) wanted.add("breaking-change");
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const { data } = await github.rest.issues.listLabelsOnIssue({ owner, repo, issue_number });
+            const have = new Set(data.map((l) => l.name));
+
+            const add = [...wanted].filter((l) => !have.has(l));
+            const remove = MANAGED.filter((l) => have.has(l) && !wanted.has(l));
+
+            if (add.length) await github.rest.issues.addLabels({ owner, repo, issue_number, labels: add });
+            for (const name of remove) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
+            }
