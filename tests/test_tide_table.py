@@ -93,6 +93,12 @@ def fake_db(monkeypatch):
     monkeypatch.setattr(tt, "_now", lambda: NOW)
     monkeypatch.setattr(tt, "connect", lambda: FakeConn())
     monkeypatch.setattr(tt.tides_repo, "stations_with_events", lambda conn, a, b: state["stations"])
+
+    def coverage(conn, station_id=None):
+        events = [e for s, evs in state["events"].items() for e in evs if station_id in (None, s)]
+        return (min(e.at for e in events), max(e.at for e in events)) if events else None
+
+    monkeypatch.setattr(tt.tides_repo, "coverage", coverage)
     monkeypatch.setattr(
         tt.tides_repo, "events_between",
         lambda conn, station_id, a, b: [e for e in state["events"][station_id] if a <= e.at <= b],
@@ -113,6 +119,7 @@ def test_recife_rising_with_next_events(fake_db):
     assert r["attribution"].startswith("Previsão de marés: Marinha") and r["metadata"][
         "editions"
     ] == [63]
+    assert not any("passa do período" in x for x in r["limitations"])
 
 
 def test_hours_clamped_and_window(fake_db):
@@ -132,7 +139,23 @@ def test_date_mode_uses_local_day_of_station(fake_db):
 def test_date_in_another_period_has_no_current_phase(fake_db):
     fake_db["stations"] = []
     r = tt.get_tide_table("Recife", date="2027-01-05")
-    assert r["status"] == "partial" and "2026" in r["limitations"][0]
+    assert r["status"] == "partial" and "Não há previsão" in r["limitations"][0]
+    assert any("cobre de" in x for x in r["limitations"])
+    assert r["data"]["coverage"]["from"] < r["data"]["coverage"]["to"]
+
+
+def test_no_table_loaded_says_so(fake_db):
+    fake_db["stations"], fake_db["events"] = [], {}
+    r = tt.get_tide_table("Recife")
+    assert r["status"] == "partial" and "coverage" not in r["data"]
+    assert any("Nenhuma tábua" in x for x in r["limitations"])
+
+
+def test_window_past_end_of_table_warns(fake_db):
+    # the fake table ends about 78 h after NOW; the default 168 h window goes beyond it
+    r = tt.get_tide_table("Recife", hours=168)
+    assert any("passa do período" in x and "cobre de" in x for x in r["limitations"])
+    assert r["metadata"]["coverage_utc"] is not None
 
 
 def test_invalid_date(fake_db):

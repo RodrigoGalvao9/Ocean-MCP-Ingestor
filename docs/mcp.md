@@ -144,7 +144,7 @@ Para consultar um dia específico:
 }
 ```
 
-`hours` aceita valores de `6` a `168`. A tábua carregada atualmente cobre o ano de 2026.
+`hours` aceita valores de `6` a `168`. A tábua cobre só o período carregado no banco (hoje, o ano de 2026). Fora dele a resposta vem com `status` `partial` e informa o período coberto em `limitations` e em `data.coverage`.
 
 ## Teste pelo PowerShell
 

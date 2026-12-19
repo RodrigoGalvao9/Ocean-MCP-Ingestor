@@ -28,6 +28,11 @@ FAR_KM = 100.0
 DEFAULT_HOURS = 36
 MAX_HOURS = 168
 MARGIN = timedelta(hours=14)  # eventos extras antes e depois, para a fase nas bordas
+# Longest gap between two consecutive extremes; a window edge closer than this to the end of
+# the loaded table is still fully covered.
+COVERAGE_TOLERANCE = timedelta(hours=7)
+# Same fixed offset used to delimit the search window (most of the coast).
+DEFAULT_ZONE = ZoneInfo("Etc/GMT+3")
 
 
 def _now() -> datetime:
@@ -66,6 +71,14 @@ def _limitations(station: TideStation, distance_km: float, ignored: int) -> list
     return notes
 
 
+def _coverage_text(coverage: tuple[datetime, datetime], zone: ZoneInfo) -> str:
+    first, last = coverage
+    return (
+        f"A tábua carregada cobre de {first.astimezone(zone):%d/%m/%Y} "
+        f"a {last.astimezone(zone):%d/%m/%Y}."
+    )
+
+
 def _window(
     day: str | None, hours: int, zone_by_station: bool = False
 ) -> tuple[datetime, datetime]:
@@ -85,7 +98,8 @@ def get_tide_table(place: str, hours: int = DEFAULT_HOURS, date: str | None = No
     vazante) e as preamares e baixa-mares das próximas horas. Informe o NOME do lugar, por
     exemplo "Recife", "Salvador" ou "Santos". Use hours (6 a 168, padrão 36) para a janela a
     partir de agora, ou date=AAAA-MM-DD para o dia inteiro (horário local da estação). A
-    tábua cobre apenas o ano publicado (2026). Para vento e ondas use get_marine_conditions."""
+    tábua cobre só o período carregado; fora dele a resposta informa o período coberto e não há
+    previsão. Para vento e ondas use get_marine_conditions."""
     found = gazetteer.resolve(place)
     if found is None:
         return MaritimeDataResponse(
@@ -110,21 +124,28 @@ def get_tide_table(place: str, hours: int = DEFAULT_HOURS, date: str | None = No
             SOURCE, f"Data inválida '{date}'; use AAAA-MM-DD.", freshness=Freshness.REFERENCE
         ).to_tool_result()
 
+    coverage: tuple[datetime, datetime] | None = None
     try:
         with connect() as conn:
             candidates = tides_repo.stations_with_events(conn, start - MARGIN, end + MARGIN)
             if not candidates:
+                table = tides_repo.coverage(conn)
+                data: dict[str, Any] = {"requested_place": found.label}
+                limitations = ["Não há previsão de marés carregada para esse período."]
+                if table is None:
+                    limitations.append("Nenhuma tábua de marés está carregada no momento.")
+                else:
+                    data["coverage"] = {"from": table[0].isoformat(), "to": table[1].isoformat()}
+                    limitations.append(_coverage_text(table, DEFAULT_ZONE))
+                limitations.append("Para esse período, consulte a tábua oficial da DHN.")
                 return MaritimeDataResponse(
                     status=Status.PARTIAL,
                     source=SOURCE,
                     source_url=SOURCE_URL,
                     attribution=ATTRIBUTION,
                     freshness=Freshness.REFERENCE,
-                    data={"requested_place": found.label},
-                    limitations=[
-                        "Não há previsão de marés carregada para esse período; a tábua "
-                        "cobre apenas o ano de 2026."
-                    ],
+                    data=data,
+                    limitations=limitations,
                 ).to_tool_result()
             station, distance_km = min(
                 (
@@ -151,6 +172,9 @@ def get_tide_table(place: str, hours: int = DEFAULT_HOURS, date: str | None = No
                     ],
                 ).to_tool_result()
             events = tides_repo.events_between(conn, station.id, start - MARGIN, end + MARGIN)
+            # Only look up the table limits when the window may reach past them.
+            if not events or events[0].at > start or events[-1].at < end:
+                coverage = tides_repo.coverage(conn, station.id)
     except (psycopg.Error, RuntimeError):
         log.exception("falha ao consultar marés")
         return MaritimeDataResponse.unavailable(
@@ -193,6 +217,12 @@ def get_tide_table(place: str, hours: int = DEFAULT_HOURS, date: str | None = No
     limitations = _limitations(station, distance_km, ignored)
     if not window:
         limitations.append("Não há eventos de maré nessa janela.")
+    if coverage is not None and (
+        coverage[0] > start + COVERAGE_TOLERANCE or coverage[1] < end - COVERAGE_TOLERANCE
+    ):
+        limitations.append(
+            "A janela pedida passa do período coberto pela tábua. " + _coverage_text(coverage, zone)
+        )
     if state.phase == "unknown" and current:
         limitations.append("A fase da maré não pôde ser determinada (evento ausente na tábua).")
 
@@ -223,6 +253,7 @@ def get_tide_table(place: str, hours: int = DEFAULT_HOURS, date: str | None = No
             "editions": editions,
             "min_swing_m": MIN_SWING_M,
             "ignored_minor_events": ignored,
+            "coverage_utc": [c.isoformat() for c in coverage] if coverage else None,
             "window_utc": [
                 start.astimezone(ZoneInfo("UTC")).isoformat(),
                 end.astimezone(ZoneInfo("UTC")).isoformat(),
