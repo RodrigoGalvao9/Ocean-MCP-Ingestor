@@ -1,0 +1,51 @@
+# Path-based labels, applied by .github/workflows/labeler.yml.
+# This file owns ONLY labels that are fully determined by the files a PR touches.
+# Type labels (bug, enhancement, ...) come from the PR title, see the workflow.
+
+"area: tools":
+  - changed-files:
+      - any-glob-to-any-file: ["src/ocean/server/**"]
+
+"area: retrieval":
+  - changed-files:
+      - any-glob-to-any-file: ["src/ocean/retrieval/**"]
+
+"area: ingestion":
+  - changed-files:
+      - any-glob-to-any-file: ["src/ocean/ingestion/**"]
+
+"area: storage":
+  - changed-files:
+      - any-glob-to-any-file: ["src/ocean/storage/**", "migrations/**"]
+
+"area: core":
+  - changed-files:
+      - any-glob-to-any-file: ["src/ocean/domain/**", "src/ocean/shared/**", ".env.example"]
+
+"area: deploy":
+  - changed-files:
+      - any-glob-to-any-file: ["Dockerfile.server", "render.yaml", ".dockerignore"]
+
+data:
+  - changed-files:
+      - any-glob-to-any-file: ["data/**", "src/ocean/data/**"]
+
+content:
+  - changed-files:
+      - any-glob-to-any-file: ["content/**"]
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ["pyproject.toml", "uv.lock", "requirements*.txt"]
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "README.md"]
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: ["tests/**"]
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**"]
