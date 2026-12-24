@@ -28,7 +28,10 @@ jobs:
           python -m pip install --upgrade pip pip-audit
           python -m pip install -e ".[server,ingest]"
       - name: Auditar
-        run: pip-audit --skip-editable
+        # CVE-2026-137940 (Pillow ImageMath DoS): the fix is announced for Pillow 13.1.0, which is
+        # not on PyPI yet. Pillow is a transitive dependency (fastembed) and this project never
+        # calls ImageMath or decodes untrusted images. Remove the ignore once 13.1.0 is out.
+        run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   secrets:
     name: Segredos (gitleaks)
