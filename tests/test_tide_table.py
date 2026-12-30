@@ -186,7 +186,8 @@ def test_missing_event_makes_phase_unknown(fake_db):
 
 def test_unknown_place(fake_db):
     r = tt.get_tide_table("Atlântida")
-    assert r["status"] == "partial" and "Recife (PE)" in r["data"]["known_places"]
+    assert r["status"] == "partial" and r["data"]["suggestions"] == []
+    assert tt.get_tide_table("Fortalesa")["data"]["suggestions"][0] == "Fortaleza (CE)"
 
 
 def test_database_down_is_unavailable(monkeypatch):
