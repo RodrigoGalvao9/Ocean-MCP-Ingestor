@@ -125,7 +125,8 @@ def test_uf_without_data_is_partial(fake):
 
 
 def test_unknown_place_and_invalid_date(fake):
-    assert "known_places" in fc.get_fishing_closures("Atlântida")["data"]
+    data = fc.get_fishing_closures("Atlântida")["data"]
+    assert data["requested_place"] == "Atlântida" and "known_places" not in data
     r = fc.get_fishing_closures("Recife", date="ontem")
     assert r["status"] == "unavailable"
 

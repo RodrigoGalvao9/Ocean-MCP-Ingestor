@@ -105,13 +105,10 @@ def get_marine_conditions(place: str, hours: int = 0) -> dict:
             status=Status.PARTIAL,
             source="Lugares conhecidos pelo Ocean",
             freshness=Freshness.REFERENCE,
-            data={
-                "requested_place": place,
-                "known_places": [p.label for p in gazetteer.all_places()],
-            },
+            data=gazetteer.unknown_place_data(place),
             limitations=[
-                f"Não reconheci o lugar '{place}'. Peça ao usuário um dos lugares conhecidos, "
-                "ou o município litorâneo mais próximo."
+                f"Não reconheci o lugar '{place}'. Se houver 'suggestions', confirme com o usuário "
+                "qual delas ele quis dizer; senão, peça o município litorâneo mais próximo."
             ],
         ).to_tool_result()
 

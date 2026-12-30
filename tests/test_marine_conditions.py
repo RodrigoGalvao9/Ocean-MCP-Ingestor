@@ -139,9 +139,12 @@ def test_partial_without_waves(monkeypatch, cache):
     assert r["status"] == "partial" and r["data"]["current"]["waves"] is None
 
 
-def test_unknown_place_lists_known_places(cache):
-    r = mc.get_marine_conditions("Atlântida")
-    assert r["status"] == "partial" and "Recife (PE)" in r["data"]["known_places"]
+def test_unknown_place_suggests_close_names_instead_of_listing_everything(cache):
+    r = mc.get_marine_conditions("Joao Pesoa")
+    assert r["status"] == "partial"
+    assert r["data"]["suggestions"][0] == "João Pessoa (PB)"
+    assert len(r["data"]["suggestions"]) <= 5
+    assert "known_places" not in r["data"]
 
 
 def test_fetch_builds_requests_without_sea_level():
